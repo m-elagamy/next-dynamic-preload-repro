@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# next/dynamic Preload Flash Repro
 
-## Getting Started
+Minimal Next.js App Router reproduction showing `next/dynamic` preloading behavior with and without `startTransition` when `loading` / `ssr: false` are configured.
 
-First, run the development server:
+## Versions
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Next.js**: `16.5.3`
+- **React**: `19.3.1`
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Reproduction Steps
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. `npm install`
+2. `npm run build`
+3. `npm run start`
+4. Open DevTools (`Console` + `Network`).
+5. **Preloaded test (no throttle):** hover each button until `preloaded: yes`, then click.
+6. **No-preload test (no throttle):** refresh and click Case 3 immediately without hovering (or uncheck `Preload on hover/focus`).
+7. **Slow network test (`Slow 3G`):** click immediately before preload finishes.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Verified Results (Production, No Throttle)
 
-## Learn More
+| Preloaded | Case | `loading` | `ssr` | `startTransition` | Fallback committed? | Click → mounted |
+| :---: | --- | :---: | :---: | :---: | :---: | --- |
+| Yes | **Case 1** (`dynamic(loadPanel1)`) | `false` | `true` | `false` | No | ~5.0ms |
+| Yes | **Case 2** (`dynamic(loadPanel2)`) | `false` | `true` | `true` | No | ~2.6ms |
+| Yes | **Case 3** (`dynamic(loadPanel3, { loading })`) | `true` | `true` | `true` | No | ~3.8ms |
+| Yes | **Case 4** (`dynamic(loadPanel4, { ssr: false, loading })`) | `true` | `false` | `true` | No | ~3.9ms |
+| Yes | **Case 5** (`dynamic(loadPanel5, { loading })`) | `true` | `true` | `false` | Yes | ~318.4ms (~314ms after resolve) |
+| Yes | **Case 6** (`dynamic(loadPanel6, { ssr: false, loading })`) | `true` | `false` | `false` | Yes | ~309.7ms (~307ms after resolve) |
+| No (~21ms download) | **Case 3** (`dynamic(loadPanel3, { loading })`) | `true` | `true` | `true` | Yes (at +8.4ms) | ~327.8ms (~306ms after resolve) |
 
-To learn more about Next.js, take a look at the following resources:
+On `Slow 3G`, before preload completes, Cases 3–6 all show their fallback as expected while the chunk downloads.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Takeaway
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Both `preload` **and** `startTransition` are needed together when using `loading` or `ssr: false` — `preload` alone without `startTransition` or `startTransition` alone without `preload` still commits the fallback and triggers ~300ms Suspense reveal throttling.
